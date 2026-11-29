@@ -537,7 +537,7 @@ inicioExtra = (orig => function () {
     if (tm && t?.m && t.op && t.falta?.length) {
       const temBotao = !!tm.querySelector('#tcMiniPlay'), estado = tm.querySelector('small')?.innerHTML.split('·').slice(1).join('·') || '';
       tm.classList.add('cartaz');
-      tm.innerHTML = `<div class="cz-topo"><span>🏆 ${esc(tacaNome(TC.id))}</span><span>${esc(t.r.nome)}</span></div>
+      tm.innerHTML = `<div class="cz-topo"><span>🏆 ${esc(tacaNome(t.tid || TC.id))}</span><span>${esc(t.r.nome)}</span></div>
         <div class="cz-titulo">HOJE HÁ JOGO</div>
         <div class="cz-vs"><div>${emb(ME, 52)}<b>${esc(ME)}</b></div><span class="cz-x">VS</span><div>${emb(t.op, 52)}<b>${esc(t.op)}</b></div></div>
         <div class="cz-pe"><small>${estado || '🏠 casa e ✈️ fora'}</small>${temBotao ? '<button class="du-btn" id="tcMiniPlay">Jogar ›</button>' : ''}</div>`;
