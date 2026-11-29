@@ -1,11 +1,11 @@
-"""Fora da Caixa — perguntas de carreiras dos últimos 10 anos (2015/16 a 2024/25) → carreiras10.json (categoria "ligas").
+"""Fora da Caixa — perguntas de carreiras de 2019/20 a 2024/25 → carreiras10.json (categoria "ligas").
 
 Fonte: a mesma de scripts/nacionalidades.py (Transfermarkt, salimt/football-datasets, out. 2025).
-Conferido contra os dados oficiais da Premier League (FPL, arquivo vaastav): de 2015/16 em diante o número de jogadores
-de cada época bate certo (antes disso faltam jogadores, por isso não se usam épocas anteriores).
+De 2019/20 em diante o número de jogadores de cada liga e clube por época está completo (conferido com a FPL); antes faltam
+jogadores (na Premier League só antes de 2015/16, mas nas outras ligas e na Liga Portuguesa também em 2015/16-2018/19).
 - "Um jogador que jogou nas 4 maiores ligas / em X e em Y" (entrou em campo no campeonato);
 - "Um jogador que jogou pelo <clube A> e pelo <clube B>" (equipa principal, qualquer competição);
-- "Um <posição> <nacionalidade> que o <clube> contratou em definitivo" (verão de 2015 ao verão de 2025; sem empréstimos
+- "Um <posição> <nacionalidade> que o <clube> contratou em definitivo" (verão de 2019 ao verão de 2025; sem empréstimos
   nem subidas da formação). Se faltar o perfil (nacionalidade/posição) de alguém contratado pelo clube, o clube fica de fora.
 Uso: python3 scripts/carreiras10.py
 """
@@ -16,10 +16,10 @@ import nacionalidades as N
 import transferencias as TR
 
 SAIDA = os.path.join(N.AQUI, '..', 'carreiras10.json')
-EP10 = ['15/16', '16/17', '17/18', '18/19', '19/20', '20/21', '21/22', '22/23', '23/24', '24/25']
-PER = 'entre 2015/16 e 2024/25'
+EP10 = ['19/20', '20/21', '21/22', '22/23', '23/24', '24/25']   # antes de 2019/20 faltam jogadores nas ligas (menos na Premier League)
+PER = 'entre 2019/20 e 2024/25'
 SUB = 'Segundo o Transfermarkt'
-INI_TR = '2015-07-01'
+INI_TR = '2019-07-01'
 GRANDES4 = ['GB1', 'ES1', 'IT1', 'L1']
 CLUBES2 = ['Benfica', 'FC Porto', 'Sporting', 'Braga', 'Real Madrid', 'Barcelona', 'Atlético de Madrid', 'Sevilha', 'Valência', 'Villarreal',
            'Manchester United', 'Manchester City', 'Liverpool', 'Chelsea', 'Arsenal', 'Tottenham', 'Juventus', 'Milan', 'Inter', 'Roma', 'Napoli',
@@ -104,7 +104,7 @@ def main():
     def ligas_q(qid, txt, quais, minimo=None, mx=60):
         minimo = minimo or len(quais)
         sel = [p for p, d in liga.items() if sum(1 for l in quais if d.get(l)) >= minimo]
-        junta(qid, txt, f'{SUB}: entrou em campo no campeonato, épocas de 2015/16 a 2024/25',
+        junta(qid, txt, f'{SUB}: entrou em campo no campeonato, épocas de 2019/20 a 2024/25',
               [(p, ' · '.join(f'{N.LIGAS[l][0]} {liga[p][l]}' for l in quais if liga[p].get(l)), sum(liga[p].values())) for p in sel], mx=mx)
     ligas_q('c10-4ligas', f'Um jogador que jogou nas 4 maiores ligas (Premier League, Liga espanhola, Serie A e Bundesliga) {PER}', GRANDES4)
     ligas_q('c10-5ligas', f'Um jogador que jogou nas 5 grandes ligas (Inglaterra, Espanha, Itália, Alemanha e França) {PER}', GRANDES4 + ['FR1'])
@@ -116,7 +116,7 @@ def main():
     for a, b in itertools.combinations(CLUBES2, 2):
         sel = [p for p, d in clube.items() if d.get(a) and d.get(b)]
         junta(f'c10-2c-{N.norm(a)[:10]}-{N.norm(b)[:10]}', f'Um jogador que jogou {pelo(a)} e {pelo(b)} {PER}',
-              f'{SUB}: entrou em campo pela equipa principal dos dois clubes (qualquer competição), épocas de 2015/16 a 2024/25',
+              f'{SUB}: entrou em campo pela equipa principal dos dois clubes (qualquer competição), épocas de 2019/20 a 2024/25',
               [(p, f'{a} {clube[p][a]} jogos · {b} {clube[p][b]}', clube[p][a] + clube[p][b]) for p in sel], mx=40)
 
     # --- nacionalidade (e posição) de quem o clube contratou ---
@@ -139,18 +139,18 @@ def main():
         for t in ch:
             det = (f"{TR.m(t['v'])}" if t['v'] > 0 else 'sem valor pago') + f" · {t['transfer_date'][:4]} · de: {N.CLUBE.get(t['from_team_name'], t['from_team_name'])}"
             por[nac[t['player_id']]].append((t['player_id'], det, t['v'] + 1, pos[t['player_id']]))
-        sub = f'{SUB}: transferências definitivas (pagas ou a custo zero) do verão de 2015 ao verão de 2025; sem empréstimos nem subidas da formação; nacionalidade desportiva'
+        sub = f'{SUB}: transferências definitivas (pagas ou a custo zero) do verão de 2019 ao verão de 2025; sem empréstimos nem subidas da formação; nacionalidade desportiva'
         art = 'a' if c in N.FEM else 'o'
         for n, lst in por.items():
             if n not in N.ADJ: continue
             adj = N.ADJ[n]
             pids = {p for p, *_ in lst}
             if 6 <= len(pids) <= 40:
-                junta(f'c10-nac-{N.norm(c)[:10]}-{N.norm(n)[:10]}', f'Um jogador {adj} que {art} {c} contratou em definitivo entre 2015 e 2025', sub, [x[:3] for x in lst], mn=6, mx=40)
+                junta(f'c10-nac-{N.norm(c)[:10]}-{N.norm(n)[:10]}', f'Um jogador {adj} que {art} {c} contratou em definitivo entre 2019 e 2025', sub, [x[:3] for x in lst], mn=6, mx=40)
             if len(pids) >= 12:   # muitos: também por posição
                 for pk, (pn, um) in POS.items():
                     sl = [x[:3] for x in lst if x[3] == pk]
-                    junta(f'c10-nacp-{N.norm(c)[:10]}-{N.norm(n)[:10]}-{pk[:3].lower()}', f'{um} {adj} que {art} {c} contratou em definitivo entre 2015 e 2025',
+                    junta(f'c10-nacp-{N.norm(c)[:10]}-{N.norm(n)[:10]}-{pk[:3].lower()}', f'{um} {adj} que {art} {c} contratou em definitivo entre 2019 e 2025',
                           sub + '; posição principal no Transfermarkt', sl, mn=5, mx=40)
     with open(SAIDA, 'w', encoding='utf8', newline='\n') as f:
         json.dump({'fonte': 'Transfermarkt (salimt/football-datasets, out. 2025)', 'perguntas': perguntas}, f, ensure_ascii=False, separators=(',', ':'))
