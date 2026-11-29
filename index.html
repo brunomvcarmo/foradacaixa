@@ -845,8 +845,8 @@ dialog .tiers b{width:52px}
 // ======================================================================
 const $ = s => document.querySelector(s);
 // ---------- versão: o iPhone (sobretudo com o ícone no ecrã principal) mantém a página antiga aberta; ver se há nova e recarregar ----------
-const APP_VER = '20261129102929';   // escrita por scripts/versao.py a cada publicação (igual a versao.txt)
-const FV = {"perguntas.js":"1fe52bfba2","perguntas2.js":"7a22234356","perguntas3.js":"dc057a634c","emblemas.js":"3f407901ce","modos.js":"f6cafff08a","visual.js":"7d2af48f0e","historia.json":"d229fccee5","selecoes.json":"d8b1b75825","nacionalidades.json":"ae399a5b87","transferencias.json":"117d1782e9","carreiras.json":"192dba77dc","maisoumenos.json":"4a1c38d565","bolaouro.json":"d7888051e0","estatisticas.json":"78a8012988","mercado2.json":"26632cc7f1","carreiras10.json":"746643692e","listas.json":"a33a6a83fd","finais.json":"2ff09fba79","custozero.json":"4214080220"};   // impressão digital de cada ficheiro grande (scripts/versao.py): só se descarregam de novo quando mudam
+const APP_VER = '20261129115755';   // escrita por scripts/versao.py a cada publicação (igual a versao.txt)
+const FV = {"perguntas.js":"1fe52bfba2","perguntas2.js":"7a22234356","perguntas3.js":"dc057a634c","emblemas.js":"3f407901ce","modos.js":"f6cafff08a","visual.js":"7d2af48f0e","historia.json":"d229fccee5","selecoes.json":"d8b1b75825","nacionalidades.json":"ae399a5b87","transferencias.json":"117d1782e9","carreiras.json":"192dba77dc","maisoumenos.json":"4a1c38d565","bolaouro.json":"d7888051e0","estatisticas.json":"78a8012988","mercado2.json":"26632cc7f1","carreiras10.json":"2398025fd6","listas.json":"a33a6a83fd","finais.json":"2ff09fba79","custozero.json":"4214080220","ligapt_jog.json":"47a2ff25ef","clubes_epoca.json":"08fd3a7e34"};   // impressão digital de cada ficheiro grande (scripts/versao.py): só se descarregam de novo quando mudam
 const fvUrl = f => `${f}?v=${FV[f] || APP_VER}`;
 let novaVersao = false;
 async function verVersao() {
@@ -1014,12 +1014,12 @@ function genPL(r, used, perTpl) {
     const t = weighted(r);
     if ((perTpl[t.id] || 0) >= 2) continue;
     const q = t.make(r);
-    if (!q || used.has(q.key)) continue;
+    if (!q || used.has(q.key) || (k < 250 && used.has('fam:pl-' + t.id))) continue;
     const valid = P.filter(q.ok);
     if (valid.length < Math.max(5, t.min) || valid.length > t.max) continue;   // regra do jogo: pelo menos 5 respostas
     valid.sort((a, b) => b.fama - a.fama);
     Object.assign(q, {valid, cat:'pl', tipo:'pl', sub:`Premier League ${EPOCA}, até à jornada ${G}`});
-    used.add(q.key); perTpl[t.id] = (perTpl[t.id] || 0) + 1;
+    used.add(q.key); used.add('fam:pl-' + t.id); perTpl[t.id] = (perTpl[t.id] || 0) + 1;
     return q;
   }
   return null;
@@ -1028,9 +1028,12 @@ function genPL(r, used, perTpl) {
 // Liga Portuguesa: 20% desta época, 50% de 2010/11 até à época passada, 30% de antes de 2010/11
 let LIGA_PL_MAX = null;   // posto por startLiga() só enquanto gera as perguntas de um jogo da liga
 const LIGAPT_MIX = [['atual', .2], ['recente', .5], ['antiga', .3]];
+// "família" de uma pergunta: o mesmo modelo com outros números/anos/clube (ex.: "venceu o Benfica em 2015" e "em 1998");
+// num jogo evita-se repetir a família (só se não houver mais nada)
+const familia = q => { const p = String(q.key || q.id || '').replace(/\d+/g, '').split('-'); return 'fam:' + p.slice(0, 2).join('-'); };
 function genQ(r, used, per, cat) {
   const livre = arr => arr.filter(q => !used.has(q.key));
-  const tira = arr => { const p = livre(arr); if (!p.length) return null; const q = pick(r, p); used.add(q.key); return q; };
+  const tira = arr => { const p = livre(arr); if (!p.length) return null; const p2 = p.filter(q => !used.has(familia(q))); const q = pick(r, p2.length ? p2 : p); used.add(q.key); used.add(familia(q)); return q; };
   const ligapt = (semAtual) => {
     let x = r(); for (const [p, w] of LIGAPT_MIX) { x -= w; if (x < 0) { if (!(semAtual && p === 'atual')) { const q = tira(LQ.filter(q => q.per === p)); if (q) return q; } break; } }
     return tira(LQ.filter(q => !semAtual || q.per !== 'atual'));
@@ -1057,7 +1060,7 @@ function genQ(r, used, per, cat) {
   for (const [f, w] of fontes) { x -= w; if (x < 0) { q = f === 'banco' ? tira(BQ) : f === 'ligapt' ? ligapt(semAtual) : f === 'historia' ? tira(HQ) : f === 'ligas' ? tira(OQ) : f === 'mercado' ? tira(MQ) : (TPL.length ? genPL(r, used, per) : null); break; } }
   return q || tira(BQ) || tira(HQ) || tira(OQ) || tira(MQ) || ligapt(semAtual);
 }
-function genSet(seed, cat) { const r = rng(seed), used = new Set(), per = {}, out = []; while (out.length < NQ) { const q = genQ(r, used, per, cat); if (!q) break; out.push(q); } return out; }
+function genSet(seed, cat, excl) { const r = rng(seed), used = new Set(excl || []), per = {}, out = []; while (out.length < NQ) { const q = genQ(r, used, per, cat); if (!q) break; out.push(q); } return out; }
 // semente nova cujas perguntas repetem o menos possível as dos últimos jogos (a semente e a categoria refazem o jogo, para os desafios)
 function freshSeed(cat) { const recent = new Set(ST.recent); let best = null; for (let k = 0; k < 40; k++) { const seed = (Math.random() * 2**32) >>> 0, qs = genSet(seed, cat), rep = qs.filter(q => recent.has(q.key)).length; if (!best || rep < best[1]) best = [seed, rep, qs]; if (rep === 0) break; } return best; }
 // nível do remate pela posição na lista (da mais óbvia para a mais rara): 5 quintos (11 a 50 m);
@@ -1413,7 +1416,7 @@ function endGame() {
   const fim = S.mode === 'fim', golos = S.shots.filter(s => s.tier).length;
   ST.jogos++; S.ended = true;
   registarJogo();
-  ST.recent = [...S.shots.map(s => s.q.key), ...ST.recent].slice(0, 70);
+  ST.recent = [...S.shots.map(s => s.q.key), ...ST.recent].slice(0, 300);
   let rec = false;
   if (fim) { if (S.score > ST.bestFim) { ST.bestFim = S.score; rec = true; } }
   else { if (S.score > ST.best) { ST.best = S.score; rec = S.score > 0; } }
@@ -1644,7 +1647,7 @@ async function startLiga(diaPedido) {
   try { const r = await fetch(ligaUrl(`sets/${dia}/j${n}`), {cache:'no-store'}); if (r.ok) { const arr = await r.json(); if (Array.isArray(arr)) qs = desserializar(arr); } } catch (e) {}
   if (!qs) {
     LIGA_PL_MAX = dia >= '2026-11-19' ? LIGA.maxPL : null;
-    qs = genSet(seed, 'liga'); LIGA_PL_MAX = null;
+    qs = genSet(seed, 'liga', ligaUsadas(dia, n)); LIGA_PL_MAX = null;
     ligaPut(`sets/${dia}/j${n}`, qs.map(serializar)).catch(() => {});
   }
   const rec = {pontos:0, golos:0, golacos:0, perguntas:0, estado:'a jogar', inicio:Date.now()};
@@ -1653,6 +1656,17 @@ async function startLiga(diaPedido) {
   LG.dados[ME] = LG.dados[ME] || {}; LG.dados[ME][dia] = LG.dados[ME][dia] || {}; LG.dados[ME][dia]['j' + n] = rec;
   startGame('liga', seed, 'liga', qs);
   S.liga = {n, dia, rec};
+}
+// perguntas que já saíram nos jogos da liga dos últimos LIGA_SEM_REPETIR dias (e nos outros jogos do mesmo dia): não voltam a sair.
+// Vêm das "chaves" que cada jogo guarda, por isso todos os telemóveis chegam ao mesmo conjunto (e às mesmas perguntas)
+const LIGA_SEM_REPETIR = 60;
+function ligaUsadas(dia, n) {
+  const desde = new Date(new Date(dia + 'T12:00:00Z').getTime() - LIGA_SEM_REPETIR * 864e5).toISOString().slice(0, 10), out = new Set();
+  for (const nome of Object.keys(LG.dados || {})) for (const [d, js] of Object.entries(LG.dados[nome] || {})) {
+    if (d < desde || d > dia) continue;
+    for (const [j, g] of Object.entries(js || {})) if (Array.isArray(g?.chaves) && !(d === dia && j === 'j' + n)) g.chaves.forEach(k => out.add(k));
+  }
+  return out;
 }
 let ligaSyncT = null;
 function ligaSync(final) {
@@ -1949,7 +1963,7 @@ function heroAnim() {
 async function boot() {
   buildBank();
   const getJ = f => fetch(f).then(r => r.ok ? r.json() : null).catch(() => null);
-  const hist = getJ(fvUrl('historia.json')), selP = getJ(fvUrl('selecoes.json')), nacP = getJ(fvUrl('nacionalidades.json')), boP = getJ(fvUrl('bolaouro.json')), estP = getJ(fvUrl('estatisticas.json')), m2P = getJ(fvUrl('mercado2.json')), maisP = ['carreiras10.json', 'listas.json', 'finais.json', 'custozero.json'].map(f => getJ(fvUrl(f))), merP = getJ(fvUrl('transferencias.json')), ligaP = fetch('liga_pt.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null);
+  const hist = getJ(fvUrl('historia.json')), selP = getJ(fvUrl('selecoes.json')), nacP = getJ(fvUrl('nacionalidades.json')), boP = getJ(fvUrl('bolaouro.json')), estP = getJ(fvUrl('estatisticas.json')), m2P = getJ(fvUrl('mercado2.json')), maisP = ['carreiras10.json', 'listas.json', 'finais.json', 'custozero.json', 'ligapt_jog.json', 'clubes_epoca.json'].map(f => getJ(fvUrl(f))), merP = getJ(fvUrl('transferencias.json')), ligaP = fetch('liga_pt.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).catch(() => null);
   try {   // perguntas da Premier League (opcional: sem os dados, o jogo usa só o banco)
     const res = await fetch('dados.json', {cache:'no-cache'}); if (!res.ok) throw new Error(res.status); D = await res.json();
     G = D.jornada; TEAMS = D.equipas; EPOCA = D.epoca || '';
@@ -1964,9 +1978,9 @@ async function boot() {
   try { const N = await nacP; if (N) OQ = OQ.concat(buildGen(N)); } catch (e) { console.warn('Sem perguntas de nacionalidades:', e); }
   try { const M = await merP; if (M) MQ = buildGen(M).concat(MQ); } catch (e) { console.warn('Sem perguntas de transferências:', e); }
   for (const p of maisP) try {   // carreiras10.json, listas.json, finais.json, custozero.json: cada pergunta vai para o seu tipo
-    const J = await p; if (J) for (const q of buildGen(J)) (q.cat === 'ligas' ? OQ : q.cat === 'mercado' ? MQ : q.cat === 'historia' ? HQ : BQ).push(q);
+    const J = await p; if (J) for (const q of buildGen(J)) (q.cat === 'ligas' ? OQ : q.cat === 'mercado' ? MQ : q.cat === 'historia' ? HQ : q.cat === 'ligapt' ? LQ : BQ).push(q);
   } catch (e) { console.warn('Sem perguntas extra:', e); }
-  try { const L = await ligaP; if (L) LQ = buildGen(L, 'ligapt'); } catch (e) { console.warn('Sem Liga Portuguesa:', e); }
+  try { const L = await ligaP; if (L) LQ = buildGen(L, 'ligapt').concat(LQ); } catch (e) { console.warn('Sem Liga Portuguesa:', e); }
   $('#verFoot').textContent = `versão ${APP_VER}`;
   $('#dataFoot').textContent = `${BQ.length + HQ.length + LQ.length + OQ.length + MQ.length} perguntas: Liga Portuguesa desde 1994/95, seleções, jogadores pelo mundo, transferências, futebol mundial e Premier League` + (TPL.length ? ` + perguntas da época ${EPOCA} da Premier League sempre novas` : '');
   renderHome(); heroAnim(); verVersao();
