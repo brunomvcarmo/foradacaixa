@@ -128,6 +128,7 @@ const MX_CSS = `
 .tc-mao{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:5px 0;font-size:13px}.tc-mao+.tc-mao{border-top:1px dashed var(--line)}
 .tc-mn{color:var(--ink);font-weight:600}.tc-mao b{font-family:var(--display);font-weight:400;font-size:14px;text-align:right}
 .tc-mao small{grid-column:1/-1;color:var(--mute);font-size:12.5px;line-height:1.3}
+.tc-prazo{margin:0 0 8px;font-size:14px;background:color-mix(in oklab, var(--t3) 22%, var(--panel));border:1px solid var(--t3);border-radius:12px;padding:8px 12px}
 .tc-btns{display:grid;gap:8px;margin:0 0 10px}.tc-btns .btn small{display:block;font-family:var(--sans,Barlow,sans-serif);font-size:12.5px;font-weight:500;opacity:.8;margin-top:2px}
 .tc-esc{width:100%;margin:0 0 10px;font-size:14.5px;white-space:normal;line-height:1.3}
 .tc-fimtot{margin:6px 0 4px;font-size:15px}
@@ -922,6 +923,15 @@ async function cvGet() { if (!LIGA.db) return; try { const r = await fetch(ligaU
 let TC = {id:null, jogos:null, cats:null, campeoes:null, ant:null, antJogos:null, antCats:null};
 const TACA_INICIO = '2026-11-26';   // a 1.ª taça (Taça de quinta, 26 nov 2026); as anteriores não existiram
 const TACA_HORA_AUTO = 20;          // a partir desta hora (Lisboa), se o dono da casa não escolheu, joga-se com todos os tipos
+// prazo: cada eliminatória fecha à meia-noite do seu dia, MAS quem ainda não jogou tem sempre 12 h depois de o adversário jogar (desde 29 nov 2026)
+const TACA_PRAZO_H = 12;
+// prolongamentos dados à mão: '<id da taça>:r<k>' → até quando (hora de Lisboa) os dois podem jogar
+const TACA_PRAZO_EXTRA = {'2026-11-26:r3': '2026-11-29T23:59'};   // final da 1.ª Taça de quinta: o Freitas jogou às 23h45 e o outro finalista não teve tempo
+// meia-noite (fim do dia ds) em Lisboa, em milissegundos
+function fimDia(ds) { const t = Date.parse(diaMais(ds, 1) + 'T00:00:00Z'); const h = +new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Lisbon', hour:'2-digit', hourCycle:'h23'}).format(new Date(t)); return t - (h > 12 ? h - 24 : h) * 3600e3; }
+function lisMs(s) { const [d, hm] = s.split('T'); const [H, M] = hm.split(':').map(Number); return fimDia(diaMais(d, -1)) + (H * 60 + M) * 60e3; }
+const prazoTxt = ms => { const d = new Date(ms), dia = lisDate(d), hm = new Intl.DateTimeFormat('pt-PT', {timeZone:'Europe/Lisbon', hour:'2-digit', minute:'2-digit'}).format(d);
+  return ms === fimDia(lisDate()) ? 'até à meia-noite' : `até ${dia === lisDate() ? 'hoje' : diaCurto(dia)} às ${hm}`; };
 const diaMais = (ds, n) => new Date(new Date(ds + 'T12:00:00Z').getTime() + n * 864e5).toISOString().slice(0, 10);
 const dowDe = ds => new Date(ds + 'T12:00:00Z').getUTCDay();
 const horaLis = () => +new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/Lisbon', hour:'2-digit', hourCycle:'h23'}).format(new Date());
@@ -945,19 +955,24 @@ function tacaEstado(id, jogos, cats) {
   const sor = tacaSorteio(id), seed = n => sor.J.indexOf(n), hoje = lisDate(), rondas = [];
   let pares = sor.pares, entram = sor.byes;
   for (let k = 1; k <= sor.rondas; k++) {
-    const dia = diaMais(id, k - 1), passou = hoje > dia, js = jogos?.['r' + k] || {}, cs = cats?.['r' + k] || {};
+    const dia = diaMais(id, k - 1), js = jogos?.['r' + k] || {}, cs = cats?.['r' + k] || {}, extra = TACA_PRAZO_EXTRA[`${id}:r${k}`];
+    const base = Math.max(fimDia(dia), extra ? lisMs(extra) : 0), agora = Date.now();
     const lista = pares.map(([a, b]) => {
       const ja = (a && js[a]) || {}, jb = (b && js[b]) || {};
       const soma = (x, c) => (x.casa?.[c] || 0) + (x.fora?.[c] || 0);
       const maos = [{casa:a, fora:b, rc:ja.casa, rf:jb.fora, cats: a ? cs[a] : null}, {casa:b, fora:a, rc:jb.casa, rf:ja.fora, cats: b ? cs[b] : null}];
       const recs = [ja.casa, ja.fora, jb.casa, jb.fora];
+      // prazo de cada um: o fim do dia (ou o prolongamento) ou 12 h depois do último jogo do adversário, o que for mais tarde
+      const ult = j => Math.max(0, ...['casa', 'fora'].map(x => j[x] ? (j[x].fim || (j[x].inicio || 0) + 30 * 60e3) : 0));
+      const prazoA = Math.max(base, ult(jb) ? ult(jb) + TACA_PRAZO_H * 3600e3 : 0), prazoB = Math.max(base, ult(ja) ? ult(ja) + TACA_PRAZO_H * 3600e3 : 0);
+      const passou = agora > Math.max(prazoA, prazoB);
       let venc = null;
       if (a && b && (passou || recs.every(tcFechado))) {
         const v = x => [soma(x, 'pontos'), x.fora?.pontos || 0, soma(x, 'golos'), soma(x, 'golacos')];
         const [pa, pb] = [v(ja), v(jb)]; let c = 0; for (let i = 0; i < 4 && !c; i++) c = pa[i] - pb[i];
         venc = c > 0 ? a : c < 0 ? b : (seed(a) < seed(b) ? a : b);
       }
-      return {a, b, ja, jb, ta: soma(ja, 'pontos'), tb: soma(jb, 'pontos'), maos, venc, jogado: recs.some(Boolean),
+      return {a, b, ja, jb, ta: soma(ja, 'pontos'), tb: soma(jb, 'pontos'), maos, venc, jogado: recs.some(Boolean), prazoA, prazoB, passou,
               fim: Math.max(0, ...recs.map(x => x?.fim || 0))};
     });
     rondas.push({k, dia, nome: nomeRonda(k, sor.rondas, lista.length), jogos: lista, byes: k === 1 ? sor.byes : []});
@@ -979,18 +994,36 @@ async function tacaGet() {
   TC = {id, jogos: j || {}, cats: cs || {}, ant, antJogos: ja || {}, antCats: csa || {}, campeoes: c || {}};
   for (const [tid, q] of [[id, 'id'], [ant, 'ant']]) if (tid) {   // guardar o campeão quando a final fica decidida (uma vez)
     const e = tacaEst(q); if (e.campeao && TC.campeoes[tid] !== e.campeao) { TC.campeoes[tid] = e.campeao; ligaPut(`tacas_campeoes/${tid}`, e.campeao).catch(() => {}); }
+    else if (!e.campeao && TC.campeoes[tid]) { delete TC.campeoes[tid]; ligaPut(`tacas_campeoes/${tid}`, null).catch(() => {}); }   // a final ainda não está decidida
+  }
+  const ganhou = new Set(Object.values(TC.campeoes));   // a medalha "Ganhador de taças" sai a quem já não tem nenhuma taça
+  for (const n of LIGA.jogadores) if (!ganhou.has(n)) {
+    if (typeof PERF !== 'undefined' && PERF?.[n]?.medalhas?.taca) { delete PERF[n].medalhas.taca; ligaPut(`perfil/${n}/medalhas/taca`, null).catch(() => {}); }
+    if (n === ME && ST.med?.taca) { delete ST.med.taca; saveStats(ST); }
   }
 }
 // o meu jogo de hoje: adversário, o que já joguei e as mãos que faltam
 function tacaMeuJogo() {
-  if (!ME || !TC.id) return null;
-  const e = tacaEst('id'), hoje = lisDate(), r = e.rondas.find(x => x.dia === hoje); if (!r || (e.sor?.J && !e.sor.J.includes(ME))) return null;
+  if (!ME || (!TC.id && !TC.ant)) return null;
+  const hoje = lisDate(), agora = Date.now();
+  const info = (e, r, m, q) => { const op = m.a === ME ? m.b : m.a, eu = m.a === ME ? m.ja : m.jb;
+    const catsCasa = m.maos.find(x => x.casa === ME)?.cats, catsFora = m.maos.find(x => x.fora === ME)?.cats;
+    return {r, m, op, eu, catsCasa, catsFora, falta: ['casa', 'fora'].filter(x => !eu[x]), e, q, tid: e.id, prazo: m.a === ME ? m.prazoA : m.prazoB}; };
+  for (const q of ['ant', 'id']) {   // um jogo por acabar e ainda dentro do prazo (pode ser de um dia que já passou)
+    if (!(q === 'id' ? TC.id : TC.ant)) continue;
+    const e = tacaEst(q); if (e.sor?.J && !e.sor.J.includes(ME)) continue;
+    for (const r of e.rondas) { if (r.dia > hoje) continue;
+      const m = r.jogos.find(x => (x.a === ME || x.b === ME) && x.a && x.b && !x.venc); if (!m) continue;
+      const t = info(e, r, m, q); if (t.falta.length && agora <= t.prazo) return t; }
+  }
+  if (!TC.id) return null;
+  const e = tacaEst('id'), r = e.rondas.find(x => x.dia === hoje); if (!r || (e.sor?.J && !e.sor.J.includes(ME))) return null;
   const m = r.jogos.find(x => x.a === ME || x.b === ME);
-  if (!m) { const fora = !e.rondas.slice(0, r.k - 1).some(x => x.jogos.some(y => y.venc === ME)) && !e.rondas[0].byes.includes(ME); return {r, m:null, fora, e}; }
-  const op = m.a === ME ? m.b : m.a, eu = m.a === ME ? m.ja : m.jb;
-  const catsCasa = m.maos.find(x => x.casa === ME)?.cats, catsFora = m.maos.find(x => x.fora === ME)?.cats;
-  return {r, m, op, eu, catsCasa, catsFora, falta: ['casa', 'fora'].filter(x => !eu[x]), e};
+  if (!m) { const fora = !e.rondas.slice(0, r.k - 1).some(x => x.jogos.some(y => y.venc === ME)) && !e.rondas[0].byes.includes(ME); return {r, m:null, fora, e, q:'id', tid:e.id}; }
+  return info(e, r, m, 'id');
 }
+// os tipos do dono da casa já podem ser "todos" (passou das 20h ou o dia do jogo já passou)
+const tcAuto = t => horaLis() >= TACA_HORA_AUTO || lisDate() > t.r.dia;
 // jogos meus em rondas que ainda não chegaram, com adversário já conhecido e sem tipos escolhidos (para escolher antes)
 function tacaPorEscolher() {
   if (!ME || !TC.id) return [];
@@ -1015,14 +1048,14 @@ function tacaEscolherDlg(op, ronda) {
   });
 }
 // guarda os tipos do dono da casa (se já lá estiverem uns, ficam esses)
-async function tacaGuardaCats(k, dono, cats) {
-  const path = `taca/${TC.id}/cats/r${k}/${dono}`;
+async function tacaGuardaCats(k, dono, cats, tid = TC.id) {
+  const path = `taca/${tid}/cats/r${k}/${dono}`;
   try { const r = await fetch(ligaUrl(path), {cache:'no-store'}); const ja = r.ok ? await r.json() : null; if (ja) return ja; } catch (e) {}
-  await ligaPut(path, cats); (TC.cats['r' + k] = TC.cats['r' + k] || {})[dono] = cats; return cats;
+  await ligaPut(path, cats); const cc = tid === TC.id ? TC.cats : TC.antCats; (cc['r' + k] = cc['r' + k] || {})[dono] = cats; return cats;
 }
-async function tacaEscolher(k, op, ronda) {
+async function tacaEscolher(k, op, ronda, tid = TC.id) {
   const c = await tacaEscolherDlg(op, ronda); if (!c) return null;
-  try { const f = await tacaGuardaCats(k, ME, c); toast(f === c ? `🏠 Em casa: ${tcCatsNome(c)}` : 'Já tinhas escolhido os tipos');
+  try { const f = await tacaGuardaCats(k, ME, c, tid); toast(f === c ? `🏠 Em casa: ${tcCatsNome(c)}` : 'Já tinhas escolhido os tipos');
     if (f === c) avisar(op, `🏆 O ${ME} escolheu as perguntas do jogo em casa dele`, `${ronda}: ${tcCatsNome(c)}. Já podes jogar ✈️ fora.`, './?ir=taca', `taca-cats-${k}`);
     return f; }
   catch (e) { toast('Sem ligação: tenta outra vez'); return null; }
@@ -1030,16 +1063,16 @@ async function tacaEscolher(k, op, ronda) {
 async function startTaca(mao) {
   if (!ME) return askWho();
   await tacaGet(); const t = tacaMeuJogo();
-  if (!t || !t.m) { toast('Hoje não tens jogo da taça'); return; }
+  if (!t || !t.m) { toast('Não tens nenhum jogo da taça por fazer'); return; }
   if (!t.op) { toast('O teu adversário ainda não está decidido'); return; }
-  if (!t.falta.length) { toast('Já jogaste as duas mãos de hoje'); openTaca(); return; }
+  if (!t.falta.length) { toast('Já jogaste as duas mãos'); openTaca(); return; }
   if (!mao) mao = t.falta.includes('casa') ? 'casa' : 'fora';
   if (t.eu[mao]) { toast(mao === 'casa' ? 'Já jogaste o jogo em casa' : 'Já jogaste o jogo fora'); return; }
-  const id = TC.id, k = t.r.k, dono = mao === 'casa' ? ME : t.op;
+  const id = t.tid, k = t.r.k, dono = mao === 'casa' ? ME : t.op;
   let cats = mao === 'casa' ? t.catsCasa : t.catsFora;
   if (!cats) {
-    if (mao === 'casa') { cats = await tacaEscolher(k, t.op, t.r.nome); if (!cats) return; }
-    else if (horaLis() >= TACA_HORA_AUTO) { try { cats = await tacaGuardaCats(k, dono, 'tudo'); } catch (e) { toast('Sem ligação: tenta outra vez'); return; } }
+    if (mao === 'casa') { cats = await tacaEscolher(k, t.op, t.r.nome, id); if (!cats) return; }
+    else if (tcAuto(t)) { try { cats = await tacaGuardaCats(k, dono, 'tudo', id); } catch (e) { toast('Sem ligação: tenta outra vez'); return; } }
     else { toast(`O ${t.op} ainda não escolheu os tipos do jogo em casa dele. Se não escolher até às ${TACA_HORA_AUTO}h, joga-se com todos.`); return; }
   }
   const seed = hashStr(`taca:${LIGA.id}:${id}:r${k}:${dono}:${cats}`);
@@ -1064,23 +1097,26 @@ async function tacaFim() {
   const t = S.taca; $('#endLbl').textContent = `🏆 ${tacaNome(t.id)} · ${t.ronda} · ${t.mao === 'casa' ? '🏠 em casa' : '✈️ fora'}`;
   await tacaSync(true); await tacaGet();
   const meu = tacaMeuJogo(), sub = $('#endSub'), base = esc(sub.textContent);
-  const rOp = TC.jogos?.['r' + t.k]?.[t.op]?.[t.mao === 'casa' ? 'fora' : 'casa'];
+  const rOp = (t.id === TC.id ? TC.jogos : TC.antJogos)?.['r' + t.k]?.[t.op]?.[t.mao === 'casa' ? 'fora' : 'casa'];
   let h = '';
   if (tcFechado(rOp)) { const a = S.score, b = rOp.pontos || 0; h += `<div class="du-vs ${a > b ? 'du-win' : a < b ? 'du-lose' : ''}">${a > b ? 'Ganhaste esta mão' : a < b ? 'Perdeste esta mão' : 'Empate nesta mão'} · ${a} – ${b}</div>`; }
   else h += `<div class="du-vs">Esta mão: ${S.score} pontos · falta o ${esc(t.op)}</div>`;
-  const m = meu?.m && meu.r.k === t.k ? meu.m : null;
+  const mesmo = x => x?.m && x.r.k === t.k && x.tid === t.id;
+  let m = mesmo(meu) ? meu.m : null;
+  if (!m) { const e = tacaEstado(t.id, t.id === TC.id ? TC.jogos : TC.antJogos, t.id === TC.id ? TC.cats : TC.antCats); m = e.rondas[t.k - 1]?.jogos.find(x => x.a === ME || x.b === ME) || null; }
+  const prazoOp = m ? (m.a === ME ? m.prazoB : m.prazoA) : 0;
   if (m) { const eu = m.a === ME ? m.ta : m.tb, ele = m.a === ME ? m.tb : m.ta;
-    if (m.venc) { h += `<div class="du-vs ${m.venc === ME ? 'du-win' : 'du-lose'}">${m.venc === ME ? '🏆 Passaste!' : 'Eliminado…'} No total: ${eu} – ${ele}${eu === ele ? ' (desempate)' : ''}</div>`; if (m.venc === ME) confettiEnd(); }
-    else h += `<p class="tc-fimtot">No total: <b>${eu} – ${ele}</b>${meu.falta.length ? ` · ainda tens o jogo ${meu.falta[0] === 'casa' ? '🏠 em casa' : '✈️ fora'}` : ''}${['casa', 'fora'].some(x => !tcFechado((m.a === ME ? m.jb : m.ja)[x])) ? ` · o ${esc(t.op)} ainda tem jogos por fazer (até à meia-noite)` : ''}</p>`; }
+    if (m.venc) { h += `<div class="du-vs ${m.venc === ME ? 'du-win' : 'du-lose'}">${m.venc === ME ? (t.ronda === 'Final' ? '🏆 Campeão da taça!' : '🏆 Passaste!') : (t.ronda === 'Final' ? 'Perdeste a final…' : 'Eliminado…')} No total: ${eu} – ${ele}${eu === ele ? ' (desempate)' : ''}</div>`; if (m.venc === ME) confettiEnd(); }
+    else h += `<p class="tc-fimtot">No total: <b>${eu} – ${ele}</b>${meu.falta.length ? ` · ainda tens o jogo ${meu.falta[0] === 'casa' ? '🏠 em casa' : '✈️ fora'}` : ''}${['casa', 'fora'].some(x => !tcFechado((m.a === ME ? m.jb : m.ja)[x])) ? ` · o ${esc(t.op)} ainda tem jogos por fazer (${prazoTxt(prazoOp)})` : ''}</p>`; }
   sub.innerHTML = h + base;
   if (m) { const ele = m.a === ME ? m.jb : m.ja, eu = m.a === ME ? m.ta : m.tb, el = m.a === ME ? m.tb : m.ta, faltaEle = ['casa', 'fora'].filter(x => !ele[x]);
     if (m.venc) avisar(t.op, m.venc === t.op ? `🏆 Passaste na ${tacaNome(t.id)}!` : `🏆 Foste eliminado da ${tacaNome(t.id)}`, `${t.ronda} contra o ${ME}: ${el} – ${eu} no total`, './?ir=taca', `taca-${t.id}-${t.k}`);
-    else if (faltaEle.length) avisar(t.op, `🏆 O ${ME} já jogou ${t.mao === 'casa' ? 'em casa' : 'fora'} (${S.score} pontos)`, `${t.ronda} da taça: faltam os teus jogos (${faltaEle.map(x => x === 'casa' ? '🏠 casa' : '✈️ fora').join(' e ')}) até à meia-noite.`, './?ir=taca', `taca-${t.id}-${t.k}`); }
-  if (meu?.m && meu.r.k === t.k && meu.falta.length) { $('#again').textContent = `Jogar ${meu.falta[0] === 'casa' ? '🏠 em casa' : '✈️ fora'} ›`; $('#again').onclick = () => { $('#again').onclick = againOrig; startTaca(meu.falta[0]); }; }
+    else if (faltaEle.length) avisar(t.op, `🏆 O ${ME} já jogou ${t.mao === 'casa' ? 'em casa' : 'fora'} (${S.score} pontos)`, `${t.ronda} da taça: faltam os teus jogos (${faltaEle.map(x => x === 'casa' ? '🏠 casa' : '✈️ fora').join(' e ')}) ${prazoTxt(prazoOp)}.`, './?ir=taca', `taca-${t.id}-${t.k}`); }
+  if (mesmo(meu) && meu.falta.length) { $('#again').textContent = `Jogar ${meu.falta[0] === 'casa' ? '🏠 em casa' : '✈️ fora'} ›`; $('#again').onclick = () => { $('#again').onclick = againOrig; startTaca(meu.falta[0]); }; }
   else { $('#again').textContent = 'Ver a taça'; $('#again').onclick = () => { $('#again').onclick = againOrig; openTaca(); }; }
 }
 function openTaca() { LTAB = 'taca'; openLiga(); }
-const TACA_REGRAS = `Duas taças por semana: a <b>Taça de segunda</b> (segunda, terça e quarta) e a <b>Taça de quinta</b> (quinta, sexta e sábado). Sorteio automático e uma eliminatória por dia, <b>a duas mãos</b>: em cada mão quem joga <b>em casa escolhe 3 tipos de perguntas</b> (a vantagem de jogar em casa!) e os dois jogam as mesmas 7. Passa quem somar mais pontos nas duas mãos (desempate: pontos fora de casa, golos, golos de longe, sorteio). Quem não jogar até à meia-noite fica com 0 nessa mão; se o dono da casa não escolher os tipos até às ${TACA_HORA_AUTO}h, joga-se com todos.`;
+const TACA_REGRAS = `Duas taças por semana: a <b>Taça de segunda</b> (segunda, terça e quarta) e a <b>Taça de quinta</b> (quinta, sexta e sábado). Sorteio automático e uma eliminatória por dia, <b>a duas mãos</b>: em cada mão quem joga <b>em casa escolhe 3 tipos de perguntas</b> (a vantagem de jogar em casa!) e os dois jogam as mesmas 7. Passa quem somar mais pontos nas duas mãos (desempate: pontos fora de casa, golos, golos de longe, sorteio). Cada eliminatória fecha à meia-noite do seu dia, mas quem ainda não jogou tem sempre <b>12 horas depois de o adversário jogar</b>; quem não jogar dentro do prazo fica com 0 nessa mão; se o dono da casa não escolher os tipos até às ${TACA_HORA_AUTO}h, joga-se com todos.`;
 function tacaHTML() {
   if (!TC.campeoes) return '<p class="lg-note">A carregar…</p>';
   const hoje = lisDate(), mostrar = TC.id || TC.ant;
@@ -1094,9 +1130,10 @@ function tacaHTML() {
   else if (e.finalVazia) h += `<p class="lg-note">Ninguém jogou a final: esta taça ficou sem campeão.</p>`;
   const t = tacaMeuJogo();
   if (t && t.m && t.op && t.falta.length) {
+    h += `<p class="tc-prazo">⏰ ${t.tid !== e.id ? `${esc(tacaNome(t.tid))} · ` : ''}${esc(t.r.nome)} contra o <b>${esc(t.op)}</b>: podes jogar ${prazoTxt(t.prazo)}</p>`;
     h += `<div class="tc-btns">${t.falta.map(x => x === 'casa'
       ? `<button class="btn" data-tc="casa">🏠 ${t.catsCasa ? 'Jogar em casa' : 'Escolher os tipos e jogar em casa'} ›</button>`
-      : `<button class="btn ${t.catsFora || horaLis() >= TACA_HORA_AUTO ? '' : 'ghost'}" data-tc="fora">✈️ Jogar fora ›${t.catsFora || horaLis() >= TACA_HORA_AUTO ? '' : `<small>à espera que o ${esc(t.op)} escolha os tipos</small>`}</button>`).join('')}</div>`;
+      : `<button class="btn ${t.catsFora || tcAuto(t) ? '' : 'ghost'}" data-tc="fora">✈️ Jogar fora ›${t.catsFora || tcAuto(t) ? '' : `<small>à espera que o ${esc(t.op)} escolha os tipos</small>`}</button>`).join('')}</div>`;
   }
   for (const x of tacaPorEscolher().filter(x => x.dia > hoje)) h += `<button class="btn ghost tc-esc" data-tc="esc:${x.k}:${esc(x.op)}:${esc(x.ronda)}">🏠 Escolher já os tipos do teu jogo em casa · ${esc(x.ronda)} contra o ${esc(x.op)}</button>`;
   for (const r of e.rondas) {
@@ -1105,12 +1142,12 @@ function tacaHTML() {
     h += r.jogos.map(m => {
       const lado = (n, tot, j) => { if (!n) return `<div class="tc-p tbd"><span class="emb-v">?</span><span>a decidir</span><em></em></div>`;
         const algum = j.casa || j.fora, aJogar = ['casa', 'fora'].some(x => j[x] && !tcFechado(j[x]));
-        const st = algum ? String(tot) + (aJogar ? ' ⏳' : '') : (fut ? '' : r.dia < hoje ? '0' : '·');
+        const st = algum ? String(tot) + (aJogar ? ' ⏳' : '') : (fut ? '' : m.passou || m.venc ? '0' : '·');
         return `<div class="tc-p ${m.venc === n ? 'venc' : m.venc ? 'perd' : ''} ${n === ME ? 'eu' : ''}">${emb(n, 24)}<span>${esc(n)}</span><em>${st}</em></div>`; };
       const mao = (x, i) => { if (!x.casa || !x.fora) return '';
-        const pt = rec => !rec ? (r.dia < hoje ? '0' : '–') : tcFechado(rec) ? String(rec.pontos || 0) : '⏳';
+        const pt = rec => !rec ? (m.passou || m.venc ? '0' : '–') : tcFechado(rec) ? String(rec.pontos || 0) : '⏳';
         const tipos = x.cats ? tcCatsNome(x.cats) : (x.casa === ME ? 'escolhe os teus 3 tipos' : 'ainda não escolheu os tipos');
-        return `<div class="tc-mao"><span class="tc-mn">${i + 1}.ª mão · 🏠 ${esc(x.casa)}</span><b>${x.rc || x.rf || r.dia < hoje ? `${pt(x.rc)} – ${pt(x.rf)}` : ''}</b><small>${esc(tipos)}</small></div>`; };
+        return `<div class="tc-mao"><span class="tc-mn">${i + 1}.ª mão · 🏠 ${esc(x.casa)}</span><b>${x.rc || x.rf || m.passou || m.venc ? `${pt(x.rc)} – ${pt(x.rf)}` : ''}</b><small>${esc(tipos)}</small></div>`; };
       return `<div class="tc-jogo">${lado(m.a, m.ta, m.ja)}${lado(m.b, m.tb, m.jb)}${m.a && m.b ? `<div class="tc-maos">${m.maos.map(mao).join('')}</div>` : ''}</div>`; }).join('');
     if (r.byes.length) h += `<p class="tc-bye">Passam diretamente: ${r.byes.map(n => `${emb(n, 16)}${esc(n)}`).join(', ')}</p>`;
     h += '</div>';
@@ -1204,11 +1241,15 @@ function inicioExtra() {
   const tm = $('#tcMini'), mm = $('#muMini'); if (!tm) return;
   if (LIGA.db && TC.campeoes) {
     const t = tacaMeuJogo(); let linha = '', botao = '';
-    if (!TC.id && !TC.ant) linha = lisDate() < TACA_INICIO ? `A 1.ª taça começa ${diaCurto(TACA_INICIO).replace('.', '')}` : 'Em breve';
+    if (t && t.m && t.op && t.falta.length && t.tid !== TC.id) {   // jogo em atraso (de um dia que já passou)
+      const so = t.falta.length === 1 ? t.falta[0] : null, espera = so === 'fora' && !t.catsFora && !tcAuto(t);
+      linha = `${esc(tacaNome(t.tid))} · <b>${esc(t.r.nome)}</b> contra o <b>${esc(t.op)}</b> · ${!so ? '🏠 casa e ✈️ fora por jogar' : so === 'casa' ? 'falta o jogo 🏠 em casa' : 'falta o jogo ✈️ fora'} · ⏰ ${prazoTxt(t.prazo)}`;
+      if (!espera) botao = '<button class="du-btn" id="tcMiniPlay">Jogar</button>'; }
+    else if (!TC.id && !TC.ant) linha = lisDate() < TACA_INICIO ? `A 1.ª taça começa ${diaCurto(TACA_INICIO).replace('.', '')}` : 'Em breve';
     else if (!TC.id) linha = dowDe(lisDate()) === 0 ? 'Domingo não há taça · amanhã começa a Taça de segunda' : 'Ver a última taça';
     else if (!t) { const e = tacaEst('id'); linha = e.campeao ? `Campeão: <b>${esc(e.campeao)}</b>` : 'Ver o quadro'; }
     else if (t.m && t.op && t.falta.length) {
-      const so = t.falta.length === 1 ? t.falta[0] : null, espera = so === 'fora' && !t.catsFora && horaLis() < TACA_HORA_AUTO;
+      const so = t.falta.length === 1 ? t.falta[0] : null, espera = so === 'fora' && !t.catsFora && !tcAuto(t);
       linha = `Hoje: <b>${esc(t.r.nome)}</b> contra o <b>${esc(t.op)}</b> · ${!so ? '🏠 casa e ✈️ fora por jogar' : so === 'casa' ? 'falta o jogo 🏠 em casa' : espera ? `à espera que o ${esc(t.op)} escolha os tipos` : 'falta o jogo ✈️ fora'}`;
       if (!espera) botao = '<button class="du-btn" id="tcMiniPlay">Jogar</button>'; }
     else if (t.m && t.op) { const eu = t.m.a === ME ? t.m.ta : t.m.tb, ele = t.m.a === ME ? t.m.tb : t.m.ta;
@@ -1217,7 +1258,7 @@ function inicioExtra() {
     else linha = t.fora ? `Já foste eliminado · hoje: ${esc(t.r.nome)}` : `Hoje não jogas (${esc(t.r.nome)})`;
     const amanha = !botao && tacaPorEscolher().find(x => x.dia > lisDate());
     if (amanha) linha += `<br>🏠 Amanhã: ${esc(amanha.ronda)} contra o <b>${esc(amanha.op)}</b> · escolhe já os tipos`;
-    tm.hidden = false; tm.innerHTML = `<span class="ic">🏆</span><span class="tx"><b>${esc(TC.id || TC.ant ? tacaNome(TC.id || TC.ant) : 'Taça dos Amigos')}</b><small>${linha}</small></span>${botao || '<span class="go">›</span>'}`;
+    tm.hidden = false; tm.innerHTML = `<span class="ic">🏆</span><span class="tx"><b>${esc(t?.tid && t.m && t.falta?.length ? tacaNome(t.tid) : TC.id || TC.ant ? tacaNome(TC.id || TC.ant) : 'Taça dos Amigos')}</b><small>${linha}</small></span>${botao || '<span class="go">›</span>'}`;
     tm.onclick = e => { if (e.target.closest('#tcMiniPlay')) { e.stopPropagation(); startTaca(); } else openTaca(); };
   }
   if (LG.dados && LIGA.db) { const ev = muralEventos().slice(0, 3); mm.hidden = false;
