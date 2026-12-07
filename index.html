@@ -882,8 +882,8 @@ dialog .tiers b{width:52px}
 // ======================================================================
 const $ = s => document.querySelector(s);
 // ---------- versão: o iPhone (sobretudo com o ícone no ecrã principal) mantém a página antiga aberta; ver se há nova e recarregar ----------
-const APP_VER = '20261129115755';   // escrita por scripts/versao.py a cada publicação (igual a versao.txt)
-const FV = {"perguntas.js":"1fe52bfba2","perguntas2.js":"7a22234356","perguntas3.js":"dc057a634c","emblemas.js":"3f407901ce","modos.js":"f6cafff08a","visual.js":"7d2af48f0e","historia.json":"d229fccee5","selecoes.json":"d8b1b75825","nacionalidades.json":"ae399a5b87","transferencias.json":"117d1782e9","carreiras.json":"192dba77dc","maisoumenos.json":"4a1c38d565","bolaouro.json":"d7888051e0","estatisticas.json":"78a8012988","mercado2.json":"26632cc7f1","carreiras10.json":"2398025fd6","listas.json":"a33a6a83fd","finais.json":"2ff09fba79","custozero.json":"4214080220","ligapt_jog.json":"47a2ff25ef","clubes_epoca.json":"08fd3a7e34"};   // impressão digital de cada ficheiro grande (scripts/versao.py): só se descarregam de novo quando mudam
+const APP_VER = '20261207142606';   // escrita por scripts/versao.py a cada publicação (igual a versao.txt)
+const FV = {"perguntas.js":"1fe52bfba2","perguntas2.js":"7a22234356","perguntas3.js":"dc057a634c","emblemas.js":"3f407901ce","modos.js":"e5a3cc9dd3","visual.js":"74313925ed","historia.json":"d229fccee5","selecoes.json":"d8b1b75825","nacionalidades.json":"ae399a5b87","transferencias.json":"117d1782e9","carreiras.json":"192dba77dc","maisoumenos.json":"4a1c38d565","bolaouro.json":"d7888051e0","estatisticas.json":"78a8012988","mercado2.json":"26632cc7f1","carreiras10.json":"2398025fd6","listas.json":"a33a6a83fd","finais.json":"2ff09fba79","custozero.json":"4214080220","ligapt_jog.json":"47a2ff25ef","clubes_epoca.json":"08fd3a7e34"};   // impressão digital de cada ficheiro grande (scripts/versao.py): só se descarregam de novo quando mudam
 const fvUrl = f => `${f}?v=${FV[f] || APP_VER}`;
 let novaVersao = false;
 async function verVersao() {
@@ -1512,6 +1512,8 @@ const LIGA = {
     {id:'2026-11-18-bruno', nome:'Bruno', motivo:'jogou com a versão que tirava 5 s por erro'},
     {id:'2026-11-18b-bruno', nome:'Bruno', todos:true, motivo:'pediu outra vez (classificação e todos os jogos)'},
     {id:'2026-11-18c-todos', nome:'*', todos:true, motivo:'recomeçar a liga de todos depois de corrigir o "tentar outra vez" no iPhone'},
+    // com dia e jogo: apaga só esse jogo (a pessoa pode voltar a jogá-lo, com as mesmas perguntas)
+    {id:'2026-12-07-bruno-j1', nome:'Bruno', dia:'2026-12-07', jogo:1, motivo:'o 1.º jogo da liga de hoje deu problema e não o conseguiu fazer'},
   ],
   db: 'https://fora-da-caixa-b1efa-default-rtdb.europe-west1.firebasedatabase.app',
   // código de 4 algarismos de cada perfil: só o SHA-256 de 'fdc:<nome>:<código>' (os códigos não ficam no repositório).
@@ -1559,7 +1561,8 @@ function ensureResets() {
       const feitos = (await r.json()) || {};
       for (const rs of LIGA.resets) if (!feitos[rs.id]) {
         const alvo = rs.nome === '*' ? '' : `/${rs.nome}`;   // '*' = todos os jogadores
-        await ligaPut(`jogos${alvo}`, null);
+        if (rs.dia && rs.jogo && rs.nome !== '*') await ligaPut(`jogos/${rs.nome}/${rs.dia}/j${rs.jogo}`, null);   // só um jogo
+        else await ligaPut(`jogos${alvo}`, null);
         if (rs.todos) await ligaPut(`todos${alvo}`, null);   // também os jogos fora da liga (estatísticas de "Tudo")
         await ligaPut(`resets/${rs.id}`, {nome:rs.nome, feito:Date.now()});
       }
@@ -1578,6 +1581,8 @@ async function ligaGet() {
 async function ligaPut(path, val) { const r = await fetch(ligaUrl(path), {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(val)}); if (!r.ok) throw new Error('HTTP ' + r.status); }
 function jogosDe(nome, dia) { const d = LG.dados?.[nome]?.[dia]; return d ? Object.values(d).filter(Boolean) : []; }
 function feitosDia(nome, dia) { const d = LG.dados?.[nome]?.[dia]; return d ? Object.keys(d).length : 0; }
+// o próximo jogo por fazer nesse dia: o primeiro que falta (um jogo apagado pode ser o 1.º com o 2.º já feito)
+function proxJogo(nome, dia) { for (let n = 1; n <= LIGA.porDia; n++) if (!LG.dados?.[nome]?.[dia]?.['j' + n]) return n; return LIGA.porDia + 1; }
 // dias desta semana (segunda até ontem) com jogos da liga por fazer: podem ser recuperados e contam para esse dia
 function diasEmAtraso() {
   if (!ME || !LG.dados) return [];
@@ -1653,7 +1658,7 @@ function renderLigaCard() {
     h += `<div class="lg-mini">${mostra.map((x, k) => (k && x[1] - mostra[k - 1][1] > 1 ? '<div class="lg-gap">···</div>' : '') + linha(x)).join('')}</div>
       <p class="lg-sub">Pontos desta semana · bolinhas = jogos de hoje</p>`;
     if (!ME) a = `<button class="agora-btn" id="lgWho"><span class="ag-ic">👤</span><span class="ag-t"><b>Escolhe quem és</b><small>Para jogar a liga com os amigos</small></span><span class="go">›</span></button>`;
-    else if (falta > 0) a = `<button class="agora-btn" id="lgPlay"><span class="ag-ic">🏆</span><span class="ag-t"><b>Jogo da liga ${feitos + 1} de ${LIGA.porDia}</b><small>7 perguntas · as mesmas para os ${LIGA.jogadores.length} · conta mesmo que saias a meio</small></span><span class="go">›</span></button>`;
+    else if (falta > 0) a = `<button class="agora-btn" id="lgPlay"><span class="ag-ic">🏆</span><span class="ag-t"><b>Jogo da liga ${proxJogo(ME, lisDate())} de ${LIGA.porDia}</b><small>7 perguntas · as mesmas para os ${LIGA.jogadores.length} · conta mesmo que saias a meio</small></span><span class="go">›</span></button>`;
     else h += `<p class="lg-done">✅ Já fizeste os ${LIGA.porDia} jogos de hoje. Amanhã há mais!</p>`;
     const atr = diasEmAtraso();
     if (atr.length) h += `<details class="atraso"><summary>📅 <b>${atr.length} dia${atr.length === 1 ? '' : 's'} com jogos em atraso</b><em>ver ›</em></summary>${atr.map(d => `<button class="atr-b" data-d="${d}"><span>${labelDia(d)}</span><em>falta${LIGA.porDia - feitosDia(ME, d) > 1 ? 'm' : ''} ${LIGA.porDia - feitosDia(ME, d)}</em> ›</button>`).join('')}<p class="lg-sub">Contam para esse dia e têm as mesmas perguntas que os outros jogaram. Só os dias desta semana.</p></details>`;
@@ -1683,7 +1688,7 @@ async function startLiga(diaPedido) {
   await ligaGet();
   if (LG.erro) { toast('Sem ligação à liga: tenta daqui a pouco'); renderLigaCard(); return; }
   if (dia !== hoje && !diasEmAtraso().includes(dia)) { toast('Esse dia já não se pode recuperar'); renderLigaCard(); return; }
-  const n = feitosDia(ME, dia) + 1;
+  const n = proxJogo(ME, dia);
   if (n > LIGA.porDia) { toast(`Já fizeste os ${LIGA.porDia} jogos ${dia === hoje ? 'de hoje' : 'desse dia'}`); renderLigaCard(); return; }
   // as perguntas deste jogo: as que o primeiro a jogar guardou; se ainda ninguém jogou, gerá-las e guardá-las
   const seed = hashStr(`liga:${LIGA.id}:${LIGA.sal}:${dia}:${n}`);
@@ -2174,7 +2179,7 @@ boot();
 // app mais rápida e sem rede (sw.js); nos testes locais com ?nosw não se instala
 if ('serviceWorker' in navigator && !/[?&]nosw/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
-<script src="modos.js?v=f6cafff08a"></script>
-<script src="visual.js?v=7d2af48f0e"></script>
+<script src="modos.js?v=e5a3cc9dd3"></script>
+<script src="visual.js?v=74313925ed"></script>
 </body>
 </html>
