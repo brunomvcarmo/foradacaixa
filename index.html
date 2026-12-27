@@ -383,6 +383,31 @@ details.alts h4{margin:10px 0 6px;font-size:12px;text-transform:uppercase;letter
 .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,40px);opacity:0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-weight:600;font-size:14px;transition:all .3s;z-index:50;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
+/* ---------- a cena do início ----------
+   Estádio a toda a largura (cenas/*.webp), com a luz da hora em Lisboa; um número em grande e o que há
+   para jogar num vidro por cima da relva. Letras 72 / 28 / 16 / 14; espaços em múltiplos de 8. */
+.cena{--ceu:#6097e5;--relva:#40a24c;position:relative;isolation:isolate;margin:calc(-1*max(12px,env(safe-area-inset-top))) -16px 16px;padding:max(12px,env(safe-area-inset-top)) 16px 24px;color:#fff;
+  background:linear-gradient(var(--ceu) 50%,var(--relva) 0)}
+.cena[data-luz=tarde]{--ceu:#4b4d8d;--relva:#459441}
+.cena[data-luz=noite]{--ceu:#131c25;--relva:#378e45}
+.cena::before{content:"";position:absolute;z-index:-1;left:0;right:0;top:calc(max(12px,env(safe-area-inset-top)) + 60px);aspect-ratio:1080/1440;background:linear-gradient(rgb(12 40 84/.5),rgb(12 40 84/.16) 34%,transparent 46%),url(cenas/dia.webp) center top/cover;-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 92%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 92%,transparent)}
+.cena[data-luz=tarde]::before{background:url(cenas/tarde.webp) center top/cover}
+.cena[data-luz=noite]::before{background:url(cenas/noite.webp) center top/cover}
+.cena .topo{margin:0 -16px 8px}
+@media (min-width:553px){.cena{border-radius:0 0 28px 28px}}
+.foco{display:grid;text-align:left;color:#fff;padding:0;text-shadow:0 1px 14px rgb(0 0 0/.28)}
+.foco b{font-family:var(--display);font-weight:400;font-size:72px;line-height:72px;letter-spacing:-.02em}
+.foco span{font-size:16px;font-weight:600;line-height:24px}
+.cena-ar{height:232px}
+.vidro{color:var(--ink);border-radius:26px;padding:16px;background:color-mix(in srgb,var(--bg2) 64%,transparent);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5);box-shadow:inset 0 0 0 1px rgb(255 255 255/.4),0 16px 32px -20px rgb(0 0 0/.6)}
+.vidro .playcta,.vidro .agora-btn{margin:0 0 16px}
+.vidro .playcta.sec{background:color-mix(in srgb,var(--panel) 70%,transparent);border-color:transparent}
+.vidro .pc-strip{margin:0;gap:4px}
+.vidro .pc-strip button{background:none;border:0;padding:8px 0;color:var(--ink)!important}
+.vidro .pc-strip button svg{color:var(--ink);stroke:var(--ink)}
+.vidro .pc-strip button small{color:var(--ink);font-size:11px}
+.vidro .agora-btn{gap:8px;padding:16px}.vidro .agora-btn b{font-size:20px}.vidro .pc-t b{font-size:28px}.vidro .playcta.sec .pc-t b{font-size:20px}.vidro .pc-t small,.vidro .agora-btn small{font-size:14px;opacity:.9}
+
 /* ---------- liga ---------- */
 .mebar{font-size:13px;color:var(--mute);margin:-2px 0 8px}
 .mebar b{color:var(--ink)}
@@ -546,19 +571,15 @@ dialog .tiers b{width:52px}
 
   <!-- ===================== INÍCIO ===================== -->
   <div id="s-home" class="screen">
+    <div class="cena" id="cena">
     <header class="topo">
       <h1 class="sr">Fora da Caixa</h1>
-      <svg viewBox="0 14 360 160" aria-hidden="true">
+      <svg viewBox="0 54 360 106" aria-hidden="true">
         <defs>
           <pattern id="fitaMin" width="7" height="46" patternUnits="userSpaceOnUse"><path d="M0 0v7M0 46v-7" stroke="#1d2b22" stroke-width="1.6"/></pattern>
           <pattern id="fitaMai" width="35" height="46" patternUnits="userSpaceOnUse"><path d="M0 0v14M0 46v-14" stroke="#1d2b22" stroke-width="2.4"/></pattern>
           <linearGradient id="fitaBrilho" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient>
         </defs>
-        <g class="topo-rastos" stroke-linecap="round">
-          <path d="M120 44H226" stroke="var(--ink)" stroke-width="8"/>
-          <path d="M92 64H218" stroke="var(--ink)" stroke-width="7" opacity=".55"/>
-          <path d="M140 82H222" stroke="var(--ink)" stroke-width="6" opacity=".3"/>
-        </g>
         <g transform="rotate(-9 180 108)">
           <g class="topo-fita">
             <rect x="-30" y="86" width="430" height="46" fill="#e8b33a"/>
@@ -569,29 +590,20 @@ dialog .tiers b{width:52px}
             <text x="180" y="119.5" text-anchor="middle" font-family="'Alfa Slab One',Georgia,serif" font-size="27" letter-spacing="1.5" fill="#1d2b22">FORA DA <tspan fill="#d6452f">CAIXA</tspan></text>
           </g>
         </g>
-        <g class="topo-bola"><g class="topo-gira"><use href="#ballsym" x="-34" y="-34" width="68" height="68"/></g></g>
       </svg>
     </header>
-
-    <div class="hero" aria-hidden="true">
-      <svg id="heroPitch" viewBox="0 0 360 230" preserveAspectRatio="xMidYMin slice"></svg>
-      <div class="ladder">
-        <span><i style="background:var(--t6)"></i>100 m · 80</span>
-        <span><i style="background:var(--t5)"></i>50 m · 50</span>
-        <span><i style="background:var(--t4)"></i>35 m · 40</span>
-        <span><i style="background:var(--t3)"></i>25 m · 30</span>
-        <span><i style="background:var(--t2)"></i>18 m · 20</span>
-        <span><i style="background:var(--t1)"></i>11 m · 10</span>
-      </div>
-    </div>
-
+    <button class="foco" id="foco" type="button"><b id="focoN"></b><span id="focoT"></span></button>
+    <div class="cena-ar" aria-hidden="true"></div>
+    <div class="vidro">
     <div id="agora"></div>
     <button class="playcta" id="playBtn" type="button">
       <span class="pc-ball"><svg viewBox="0 0 40 40"><use href="#ballsym"/></svg></span>
       <span class="pc-t"><b>Jogar</b><small>Escolhe entre 7 modos de jogo</small></span>
       <span class="go">›</span>
     </button>
-    <div class="pc-strip" style="margin-bottom:14px" id="pcStrip" aria-label="Modos de jogo"></div>
+    <div class="pc-strip" id="pcStrip" aria-label="Modos de jogo"></div>
+    </div>
+    </div>
     <div class="ligacard" id="ligaCard"></div>
     <div class="modes">
       <button class="mode friend" id="m-friend" hidden>
@@ -882,8 +894,8 @@ dialog .tiers b{width:52px}
 // ======================================================================
 const $ = s => document.querySelector(s);
 // ---------- versão: o iPhone (sobretudo com o ícone no ecrã principal) mantém a página antiga aberta; ver se há nova e recarregar ----------
-const APP_VER = '20261210112124';   // escrita por scripts/versao.py a cada publicação (igual a versao.txt)
-const FV = {"perguntas.js":"1fe52bfba2","perguntas2.js":"7a22234356","perguntas3.js":"dc057a634c","emblemas.js":"3f407901ce","modos.js":"e5a3cc9dd3","visual.js":"74313925ed","historia.json":"d229fccee5","selecoes.json":"d8b1b75825","nacionalidades.json":"ae399a5b87","transferencias.json":"117d1782e9","carreiras.json":"192dba77dc","maisoumenos.json":"4a1c38d565","bolaouro.json":"d7888051e0","estatisticas.json":"78a8012988","mercado2.json":"26632cc7f1","carreiras10.json":"2398025fd6","listas.json":"a33a6a83fd","finais.json":"2ff09fba79","custozero.json":"4214080220","ligapt_jog.json":"47a2ff25ef","clubes_epoca.json":"08fd3a7e34"};   // impressão digital de cada ficheiro grande (scripts/versao.py): só se descarregam de novo quando mudam
+const APP_VER = '20261227014703';   // escrita por scripts/versao.py a cada publicação (igual a versao.txt)
+const FV = {"perguntas.js":"1fe52bfba2","perguntas2.js":"7a22234356","perguntas3.js":"dc057a634c","emblemas.js":"3f407901ce","modos.js":"a9d1e6d2b5","visual.js":"74313925ed","historia.json":"d229fccee5","selecoes.json":"d8b1b75825","nacionalidades.json":"ae399a5b87","transferencias.json":"117d1782e9","carreiras.json":"192dba77dc","maisoumenos.json":"4a1c38d565","bolaouro.json":"d7888051e0","estatisticas.json":"78a8012988","mercado2.json":"26632cc7f1","carreiras10.json":"2398025fd6","listas.json":"a33a6a83fd","finais.json":"2ff09fba79","custozero.json":"4214080220","ligapt_jog.json":"47a2ff25ef","clubes_epoca.json":"08fd3a7e34"};   // impressão digital de cada ficheiro grande (scripts/versao.py): só se descarregam de novo quando mudam
 const fvUrl = f => `${f}?v=${FV[f] || APP_VER}`;
 let novaVersao = false;
 async function verVersao() {
@@ -1639,13 +1651,30 @@ function totals(filtro) {
   for (const o of out) for (const dia in (LG.dados?.[o.nome] || {})) { if (!filtro(dia)) continue; for (const g of jogosDe(o.nome, dia)) { o.pts += g.pontos || 0; o.jogos++; o.melhor = Math.max(o.melhor, g.pontos || 0); o.golacos += g.golacos || 0; o.golos += g.golos || 0; } }
   return out.sort((a, b) => b.pts - a.pts || b.golacos - a.golacos || a.nome.localeCompare(b.nome));
 }
+// início: a cena — a luz da hora em Lisboa e um número em grande (o teu lugar esta semana; sem jogos na liga, o teu recorde)
+function luzAgora(d = new Date()) {
+  const rad = Math.PI / 180, n = (d - Date.UTC(d.getUTCFullYear(), 0, 0)) / 864e5, dec = -23.44 * Math.cos(2 * Math.PI / 365 * (n + 10)) * rad, lat = 38.72 * rad;
+  const ha = ((d.getUTCHours() + d.getUTCMinutes() / 60) * 15 - 9.14 - 180) * rad, alt = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha);
+  return alt > .14 ? 'dia' : alt > -.12 ? 'tarde' : 'noite';
+}
+function focoHome(tab) {
+  const el = $('#foco'); if (!el) return;
+  $('#cena').dataset.luz = luzAgora();
+  const i = ME ? tab.findIndex(o => o.nome === ME) : -1, o = tab[i];
+  let n = '7', t = 'perguntas, 25 segundos cada', vai = () => openModos();
+  if (o && o.jogos) { n = `${i + 1}.º`; t = `na liga esta semana · ${o.pts} pontos`; vai = openLiga; }
+  else if (ST.best) { n = ST.best; t = 'pontos: o teu recorde no Jogo rápido'; }
+  $('#focoN').textContent = n; $('#focoT').textContent = t; el.onclick = vai;
+}
+setInterval(() => { const c = $('#cena'); if (c) c.dataset.luz = luzAgora(); }, 3e5);
 // início: em cima o que há para fazer agora (o jogo da liga de hoje), por baixo a liga em resumo (os 3 primeiros e tu)
 function renderLigaCard() {
   const c = $('#ligaCard'), ag = $('#agora'); if (!c) return;
   let a = '';
-  if (!LIGA.db) { c.innerHTML = `<div class="lg-top"><b>🏆 ${esc(LIGA.nome)}</b></div><p class="lg-note">A liga está quase pronta: falta ligar a base de dados.</p>`; if (ag) ag.innerHTML = ''; return; }
+  if (!LIGA.db) { focoHome([]); c.innerHTML = `<div class="lg-top"><b>🏆 ${esc(LIGA.nome)}</b></div><p class="lg-note">A liga está quase pronta: falta ligar a base de dados.</p>`; if (ag) ag.innerHTML = ''; return; }
   const feitos = ME ? feitosHoje(ME) : 0, falta = LIGA.porDia - feitos;
   const hoje = lisDate(), tab = totals(d => weekStart(d) === weekStart(hoje));
+  focoHome(tab);
   const dots = n => Array.from({length: LIGA.porDia}, (_, i) => `<i class="${i < feitosHoje(n) ? 'on' : ''}"></i>`).join('');
   let h = `<div class="lg-top"><b>🏆 ${esc(LIGA.nome)}</b><button class="linkbtn" id="lgVer">Classificação ›</button></div>`;
   if (LG.erro && !LG.dados) h += `<p class="lg-note">Sem ligação à liga (${esc(LG.erro)}). <button class="linkbtn" id="lgRetry">Tentar outra vez</button></p>`;
@@ -1990,7 +2019,7 @@ function renderHome() {
   $('#catLbl').textContent = ST.cat === 'tudo' ? 'Tudo (todos os tipos)' : catNome(ST.cat);
 }
 function heroAnim() {
-  const v = {W:360, H:230, Y0:66, Y1:230, D:57, K0:9, K1:18}; const svg = $('#heroPitch'); drawPitch(svg, v, {ball:false});
+  const v = {W:360, H:230, Y0:66, Y1:230, D:57, K0:9, K1:18}; const svg = $('#heroPitch'); if (!svg) return; drawPitch(svg, v, {ball:false});
   const pts = [[25, -10], [18, 8], [25, 14], [11, -6]];   // de perto: o relvado do início está cortado em baixo
   const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); svg.appendChild(g);
   window.HERO = {svg, v, g};   // para voltar a desenhar ao mudar o aspeto (claro/escuro)
@@ -2179,7 +2208,7 @@ boot();
 // app mais rápida e sem rede (sw.js); nos testes locais com ?nosw não se instala
 if ('serviceWorker' in navigator && !/[?&]nosw/.test(location.search)) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 </script>
-<script src="modos.js?v=e5a3cc9dd3"></script>
+<script src="modos.js?v=a9d1e6d2b5"></script>
 <script src="visual.js?v=74313925ed"></script>
 </body>
 </html>

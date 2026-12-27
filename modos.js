@@ -178,7 +178,7 @@ const MX_HTML = `
 </div>`;
 (() => {
   const home = $('#s-home'); home.insertAdjacentHTML('afterend', MX_HTML);
-  $('#s-home .hero').insertAdjacentHTML('beforebegin', `<button class="mx-duban" id="duBan" hidden><span class="ic">⚔️</span><span id="duBanTx"></span><span class="go">›</span></button>`);
+  $('#agora').insertAdjacentHTML('beforebegin', `<button class="mx-duban" id="duBan" hidden><span class="ic">⚔️</span><span id="duBanTx"></span><span class="go">›</span></button>`);
 })();
 // ======================================================================
 // ESCOLHER O MODO — ecrã com cartões que se passam com o dedo (scroll-snap), barra de ícones e pontinhos
